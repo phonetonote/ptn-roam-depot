@@ -8,14 +8,14 @@ export const useDebouncedState = <T>(
   wait: number
 ): [T, (value: T) => void, React.Dispatch<React.SetStateAction<T>>] => {
   const [value, setValue] = React.useState(initialState);
-  const timeout = React.useRef<ReturnType<typeof setTimeout>>();
+  const timeout = React.useRef<number>();
 
-  React.useEffect(() => () => clearTimeout(timeout.current), []);
+  React.useEffect(() => () => window.clearTimeout(timeout.current), []);
 
   const setDebounced = React.useCallback(
     (next: T) => {
-      clearTimeout(timeout.current);
-      timeout.current = setTimeout(() => setValue(() => next), wait);
+      window.clearTimeout(timeout.current);
+      timeout.current = window.setTimeout(() => setValue(() => next), wait);
     },
     [wait]
   );
