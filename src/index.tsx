@@ -6,7 +6,7 @@ import getCurrentUserUid from "roamjs-components/queries/getCurrentUserUid";
 import { render as renderOnboardingAlert } from "./components/onboarding-alert";
 import { render as renderVerifyCodeDialog } from "./components/verify-code-dialog";
 import { ERROR_MESSAGES, requestCode, verifyCode } from "./onboarding";
-import { useDebounce } from "@react-hook/debounce";
+import { useDebouncedState } from "./use-debounced-state";
 import {
   HASHTAG_KEY,
   PARENT_BLOCK_KEY,
@@ -62,7 +62,7 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
     return [extensionAPI.settings.get("ptnKey"), extensionAPI.settings.getAll()];
   }, [extensionAPI.settings]);
 
-  const [ptnKey, setPtnKeyDebounced, setPtnKey] = useDebounce<string | undefined>(undefined, 500);
+  const [ptnKey, setPtnKeyDebounced, setPtnKey] = useDebouncedState<string | undefined>(undefined, 500);
   const [existingPtnKey, setExistingPtnKey] = React.useState<string>();
   const [signInToken, setSignInToken] = React.useState<string>();
   const [clerkIdFromRoam, setClerkIdFromRoam] = React.useState<string>();

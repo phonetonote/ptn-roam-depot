@@ -1,5 +1,4 @@
-import axios from "axios";
-import { PTN_KEY_HEADER, SERVER_URL } from "./constants";
+import { PTN_KEY_HEADER, SERVER_URL, SHARED_HEADERS } from "./constants";
 import { findOrCreateParentUid } from "./find-or-create-parent-uid";
 
 import createBlock from "roamjs-components/writes/createBlock";
@@ -12,6 +11,19 @@ import { InputType, PTNSettings } from "./types";
 import { InputTextNode } from "roamjs-components/types";
 import { cleanAttachment } from "./clean-attachment";
 
+// fetch, unlike axios, neither JSON-encodes the body nor sets its Content-Type, so the
+// server would not parse it, and it resolves on 4xx/5xx. This does all three like axios did.
+const ptnRequest = async (ptnKey: string, path: string, method = "GET", body?: object) => {
+  const res = await fetch(`${SERVER_URL}${path}`, {
+    method,
+    mode: "cors",
+    headers: { ...SHARED_HEADERS, [PTN_KEY_HEADER]: ptnKey },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${method} ${path} failed with ${res.status}`);
+  return res;
+};
+
 export const fetchNotes = async (
   ptnKey: string,
   roamId: string,
@@ -19,16 +31,17 @@ export const fetchNotes = async (
 ) => {
   const { smartblockTemplate, hashtag: hashtagFromSetting } = settings || {};
   // The key goes in a header, not the URL, so it stays out of server request logs.
-  const authConfig = { headers: { [PTN_KEY_HEADER]: ptnKey } };
-  axios(`${SERVER_URL}/feed.json`, authConfig)
-    .then(async (res) => {
-      const feedItems: FeedItem[] = res.data["items"];
+  ptnRequest(ptnKey, "/feed.json")
+    .then((res) => res.json())
+    .then(async (data) => {
+      const feedItems: FeedItem[] = data["items"];
       for (let i = 0; i < feedItems.length; i++) {
         const feedItem: FeedItem = feedItems[i];
-        await axios.patch(
-          `${SERVER_URL}/feed/${feedItem.id}.json?roam_id=${roamId}&sender_source=roam_depot`,
-          { status: "syncing" },
-          authConfig
+        await ptnRequest(
+          ptnKey,
+          `/feed/${feedItem.id}.json?roam_id=${roamId}&sender_source=roam_depot`,
+          "PATCH",
+          { status: "syncing" }
         );
       }
 
@@ -100,11 +113,10 @@ export const fetchNotes = async (
               }
             }
 
-            await axios.patch(
-              `${SERVER_URL}/feed/${feedItem.id}.json`,
-              { status: "synced", synced_by: "roam" },
-              authConfig
-            );
+            await ptnRequest(ptnKey, `/feed/${feedItem.id}.json`, "PATCH", {
+              status: "synced",
+              synced_by: "roam",
+            });
           }
         }
       }

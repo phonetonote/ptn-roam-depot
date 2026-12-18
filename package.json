@@ -27,10 +27,8 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@react-hook/debounce": "^4.0.0",
-    "axios": "^1.13.2",
+    "date-fns": "^4.4.0",
     "ptn-helpers": "^0.0.19",
-    "roamjs-components": "^0.86.5",
-    "util": "^0.12.5"
+    "roamjs-components": "^0.86.5"
   }
 }
