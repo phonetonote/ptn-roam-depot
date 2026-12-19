@@ -1,20 +1,5 @@
 import { HASHTAG_KEY, PARENT_BLOCK_KEY } from "../constants";
 
-export type OnboardingStatus = "START" | "END";
-
-export type RoamExtentionAPI = {
-  extensionAPI: {
-    settings: {
-      get: (key: string) => string | undefined;
-      set: (key: string, value: string) => void;
-      getAll: () => { [key: string]: string };
-      panel: {
-        create: (config: any) => void;
-      };
-    };
-  };
-};
-
 export type InputType =
   | "sms"
   | "facebook"
@@ -57,7 +42,7 @@ export type RoamNode = {
 type GetKeyFn = (key: string) => string | undefined;
 type SetSettingFn = (key: string, value: any) => void;
 type GetAllFn = () => { [key: string]: any };
-type CreatePanelFn = (config: { [key: string]: any }) => void;
+type CreatePanelFn = (config: any) => void;
 
 export type SingletonProps = {
   extensionAPI: {

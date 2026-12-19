@@ -9,61 +9,36 @@ import { useDebouncedState } from "./use-debounced-state";
 import {
   HASHTAG_KEY,
   PARENT_BLOCK_KEY,
-  SCRIPT_ID,
   SETTINGS_CONFIG,
   inputTypes,
-  BRING_YOUR_OWN_PTN_KEY,
   DEFAULT_SETTINGS,
   ROOT_ID,
   DASHBOARD_URL,
 } from "./constants";
 import { fetchNotes } from "./fetch-notes";
-import { PTNSettings, RoamExtentionAPI, SingletonProps } from "./types";
+import { PTNSettings, SingletonProps } from "./types";
 import { Intent } from "@blueprintjs/core";
-
-const scriptData = document.getElementById(SCRIPT_ID)?.dataset;
-const ptnKeyFromScript = scriptData?.ptn_key || scriptData?.roam_key;
 
 const cleanHashtag = (hashtag: string): string =>
   hashtag.indexOf("#") === 0 ? hashtag.substring(1) : hashtag;
 
 const Singleton = ({ extensionAPI }: SingletonProps) => {
-  const [existingPtnKeyFromSettings, existingSettings] = React.useMemo(() => {
-    return [extensionAPI.settings.get("ptnKey"), extensionAPI.settings.getAll()];
-  }, [extensionAPI.settings]);
-
-  const [ptnKey, setPtnKeyDebounced, setPtnKey] = useDebouncedState<string | undefined>(undefined, 500);
-  const [existingPtnKey, setExistingPtnKey] = React.useState<string>();
-  const [liveSettings, setLiveSettings] = React.useState<PTNSettings>({
-    ...DEFAULT_SETTINGS,
-    ...existingSettings,
-  } as PTNSettings);
+  // Roam saves the settings panel's fields itself; this mirrors the key and the rest.
+  const [ptnKey, setPtnKeyDebounced, setPtnKey] = useDebouncedState<string | undefined>(
+    extensionAPI.settings.get("ptnKey") || undefined,
+    500
+  );
+  const [liveSettings, setLiveSettings] = React.useState<PTNSettings>(
+    () => ({ ...DEFAULT_SETTINGS, ...extensionAPI.settings.getAll() }) as PTNSettings
+  );
 
   React.useEffect(() => {
-    if (existingPtnKeyFromSettings) {
-      setExistingPtnKey(existingPtnKeyFromSettings);
-      return;
-    }
-    if (ptnKeyFromScript) {
-      setExistingPtnKey(ptnKeyFromScript);
-      return;
-    }
+    if (extensionAPI.settings.get("ptnKey")) return;
 
     // Aborted on unload, so a pending connect stops polling.
     const unloaded = new AbortController();
 
-    const showOnboarding = () =>
-      renderOnboardingAlert({
-        onConfirm: connect,
-        onCancel: () => {
-          renderToast({
-            id: BRING_YOUR_OWN_PTN_KEY,
-            content: "👍 please add your ptn key in roam's phonetonote extension settings",
-            intent: Intent.SUCCESS,
-          });
-          setExistingPtnKey(BRING_YOUR_OWN_PTN_KEY);
-        },
-      });
+    const showOnboarding = () => renderOnboardingAlert({ onConfirm: connect });
 
     const connect = async () => {
       let request;
@@ -100,10 +75,11 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
       if (unloaded.signal.aborted) return;
 
       if (result.status === "approved") {
-        setExistingPtnKey(result.ptnKey);
+        extensionAPI.settings.set("ptnKey", result.ptnKey);
+        setPtnKey(result.ptnKey);
         renderToast({
           id: "PTN_KEY_CONNECTED",
-          content: "🙌 phonetonote is connected. click the ptn dash link in the left sidebar to get started",
+          content: "🙌 phonetonote is connected",
           intent: Intent.SUCCESS,
         });
       } else {
@@ -120,132 +96,123 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
 
     showOnboarding();
     return () => unloaded.abort();
-  }, [existingPtnKeyFromSettings]);
+  }, [extensionAPI, setPtnKey]);
 
   React.useEffect(() => {
-    if (!extensionAPI || !existingPtnKey || !setPtnKey || !setPtnKeyDebounced) {
-      return;
-    } else {
-      if (existingPtnKey !== BRING_YOUR_OWN_PTN_KEY) {
-        extensionAPI.settings.set("ptnKey", existingPtnKey);
-      }
-      extensionAPI.settings.panel.create({
-        tabTitle: "phonetonote",
-        settings: [
-          {
-            ...SETTINGS_CONFIG["ptnKey"],
+    extensionAPI.settings.panel.create({
+      tabTitle: "phonetonote",
+      settings: [
+        {
+          ...SETTINGS_CONFIG["ptnKey"],
+          action: {
+            type: "input",
+            onChange: (event: React.FormEvent<HTMLInputElement>) => {
+              setPtnKeyDebounced(event.currentTarget.value.trim() || undefined);
+            },
+          },
+        },
+        {
+          ...SETTINGS_CONFIG["showDashLink"],
+          action: {
+            type: "switch",
+            onChange: (event: React.FormEvent<HTMLInputElement>) => {
+              const newObj = {
+                ["showDashLink"]: !!event?.currentTarget?.checked,
+              };
+              setLiveSettings((liveSettings) => ({
+                ...liveSettings,
+                ...newObj,
+              }));
+            },
+          },
+        },
+        {
+          ...SETTINGS_CONFIG["smartblockTemplate"],
+          action: {
+            type: "input",
+            onChange: (event: React.FormEvent<HTMLInputElement>) => {
+              const newObj = {
+                smartblockTemplate: event?.currentTarget?.value,
+              };
+              setLiveSettings((liveSettings) => ({
+                ...liveSettings,
+                ...newObj,
+              }));
+            },
+          },
+        },
+        {
+          ...SETTINGS_CONFIG[HASHTAG_KEY],
+          action: {
+            type: "input",
+            onChange: (event: React.FormEvent<HTMLInputElement>) => {
+              const newObj = {
+                [HASHTAG_KEY]: cleanHashtag(event?.currentTarget?.value),
+              };
+              setLiveSettings((liveSettings) => ({
+                ...liveSettings,
+                ...newObj,
+              }));
+            },
+          },
+        },
+        {
+          ...SETTINGS_CONFIG[PARENT_BLOCK_KEY],
+          action: {
+            type: "input",
+            onChange: (event: React.FormEvent<HTMLInputElement>) => {
+              const newObj = {
+                [PARENT_BLOCK_KEY]: event?.currentTarget?.value,
+              };
+              setLiveSettings((liveSettings) => ({
+                ...liveSettings,
+                ...newObj,
+              }));
+            },
+          },
+        },
+        ...inputTypes.map((inputType) => {
+          const id = `${inputType}Hashtag`;
+          return {
+            name: `${inputType} hashtag`,
+            type: "text",
+            description: `hashtag for messages sent via ${inputType}, will over ride global hashtag setting.`,
+            id,
             action: {
               type: "input",
               onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                setPtnKeyDebounced(event.currentTarget.value);
-              },
-            },
-          },
-          {
-            ...SETTINGS_CONFIG["showDashLink"],
-            action: {
-              type: "switch",
-              onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                const newObj = {
-                  ["showDashLink"]: !!event?.currentTarget?.checked,
-                };
+                const newObj = { [id]: event?.currentTarget?.value };
                 setLiveSettings((liveSettings) => ({
                   ...liveSettings,
                   ...newObj,
                 }));
               },
             },
-          },
-          {
-            ...SETTINGS_CONFIG["smartblockTemplate"],
-            action: {
-              type: "input",
-              onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                const newObj = {
-                  smartblockTemplate: event?.currentTarget?.value,
-                };
-                setLiveSettings((liveSettings) => ({
-                  ...liveSettings,
-                  ...newObj,
-                }));
-              },
-            },
-          },
-          {
-            ...SETTINGS_CONFIG[HASHTAG_KEY],
-            action: {
-              type: "input",
-              onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                const newObj = {
-                  [HASHTAG_KEY]: cleanHashtag(event?.currentTarget?.value),
-                };
-                setLiveSettings((liveSettings) => ({
-                  ...liveSettings,
-                  ...newObj,
-                }));
-              },
-            },
-          },
-          {
-            ...SETTINGS_CONFIG[PARENT_BLOCK_KEY],
-            action: {
-              type: "input",
-              onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                const newObj = {
-                  [PARENT_BLOCK_KEY]: event?.currentTarget?.value,
-                };
-                setLiveSettings((liveSettings) => ({
-                  ...liveSettings,
-                  ...newObj,
-                }));
-              },
-            },
-          },
-          ...inputTypes.map((inputType) => {
-            const id = `${inputType}Hashtag`;
-            return {
-              name: `${inputType} hashtag`,
-              type: "text",
-              description: `hashtag for messages sent via ${inputType}, will over ride global hashtag setting.`,
-              id,
-              action: {
-                type: "input",
-                onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                  const newObj = { [id]: event?.currentTarget?.value };
-                  setLiveSettings((liveSettings) => ({
-                    ...liveSettings,
-                    ...newObj,
-                  }));
-                },
-              },
-            };
-          }),
-          ...inputTypes.map((inputType) => {
-            const id = `${inputType}ParentBlock`;
+          };
+        }),
+        ...inputTypes.map((inputType) => {
+          const id = `${inputType}ParentBlock`;
 
-            return {
-              name: `${inputType} parent block`,
-              type: "text",
-              description: `name of the parent block for messages sent via ${inputType}, will over ride global parent block title setting.`,
-              id,
-              action: {
-                type: "input",
-                onChange: (event: React.FormEvent<HTMLInputElement>) => {
-                  const newObj = { [id]: event?.currentTarget?.value };
-                  setLiveSettings((liveSettings) => ({
-                    ...liveSettings,
-                    ...newObj,
-                  }));
-                },
+          return {
+            name: `${inputType} parent block`,
+            type: "text",
+            description: `name of the parent block for messages sent via ${inputType}, will over ride global parent block title setting.`,
+            id,
+            action: {
+              type: "input",
+              onChange: (event: React.FormEvent<HTMLInputElement>) => {
+                const newObj = { [id]: event?.currentTarget?.value };
+                setLiveSettings((liveSettings) => ({
+                  ...liveSettings,
+                  ...newObj,
+                }));
               },
-            };
-          }),
-        ],
-      });
-
-      setPtnKey(existingPtnKey);
-    }
-  }, [extensionAPI, existingPtnKey, setPtnKey, setPtnKeyDebounced]);
+            },
+          };
+        }),
+      ],
+    });
+  }, [extensionAPI, setPtnKeyDebounced]);
 
   React.useEffect(() => {
     if (ptnKey && liveSettings) {
@@ -269,21 +236,16 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
     }
   }, [liveSettings, ptnKey]);
 
-  const noSettings = !Object.keys(liveSettings).includes("showDashLink");
-  const dashLinkEnabled = liveSettings?.showDashLink;
-
-  return ptnKey ? (
-    noSettings || dashLinkEnabled ? (
-      <a href={DASHBOARD_URL} className="log-button" target={"_blank"} rel="noreferrer">
-        <span className="bp3-icon bp3-icon-mobile-phone icon"></span>
-        ptn dash ↗
-      </a>
-    ) : null
+  return ptnKey && liveSettings.showDashLink ? (
+    <a href={DASHBOARD_URL} className="log-button" target={"_blank"} rel="noreferrer">
+      <span className="bp3-icon bp3-icon-mobile-phone icon"></span>
+      ptn dash ↗
+    </a>
   ) : null;
 };
 
 export default {
-  onload: ({ extensionAPI }: RoamExtentionAPI) => {
+  onload: ({ extensionAPI }: SingletonProps) => {
     const container = document.getElementsByClassName("roam-sidebar-content")[0];
     const ptnRoot = document.createElement("div");
     ptnRoot.id = ROOT_ID;
