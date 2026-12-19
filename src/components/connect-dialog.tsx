@@ -1,4 +1,4 @@
-import { Button, Classes, Dialog, Intent, Spinner } from "@blueprintjs/core";
+import { AnchorButton, Button, Classes, Dialog, Intent, Spinner } from "@blueprintjs/core";
 import React from "react";
 import createOverlayRender from "roamjs-components/util/createOverlayRender";
 
@@ -10,6 +10,7 @@ type ConnectDialogProps = {
   onClose?: () => void;
 };
 
+// Opened once automatically; a pop-up blocker may stop that, so the dialog also links to it.
 export const openDashboard = (verificationUrl: string) => window.open(verificationUrl, "_blank");
 
 const ConnectDialog = ({ userCode, verificationUrl, isOpen = true, onClose }: ConnectDialogProps) => (
@@ -41,10 +42,13 @@ const ConnectDialog = ({ userCode, verificationUrl, isOpen = true, onClose }: Co
     <div className={Classes.DIALOG_FOOTER}>
       <div className={Classes.DIALOG_FOOTER_ACTIONS}>
         <Button onClick={onClose} text="Cancel" />
-        <Button
+        {/* A real link, not window.open: browsers and Roam's desktop app always let a click on one through. */}
+        <AnchorButton
           intent={Intent.PRIMARY}
           icon="share"
-          onClick={() => openDashboard(verificationUrl)}
+          href={verificationUrl}
+          target="_blank"
+          rel="noopener noreferrer"
           text="Open dashboard"
         />
       </div>
