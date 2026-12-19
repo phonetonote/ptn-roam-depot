@@ -10,7 +10,8 @@
   "scripts": {
     "build": "node esbuild.config.mjs",
     "dev": "node esbuild.config.mjs --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\""
   },
   "repository": {
     "type": "git",
@@ -23,12 +24,11 @@
     "quick capture"
   ],
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "date-fns": "^4.4.0",
-    "ptn-helpers": "^0.0.19",
     "roamjs-components": "^0.91.0"
   }
 }

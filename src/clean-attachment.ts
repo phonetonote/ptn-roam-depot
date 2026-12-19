@@ -1,4 +1,4 @@
-import { FeedAttachment } from "ptn-helpers";
+import type { FeedAttachment } from "./feed";
 import { MD_IMAGE_REGEX, MEDIA_URL } from "./constants";
 
 export const cleanAttachment = async (attachment: FeedAttachment): Promise<FeedAttachment> => {

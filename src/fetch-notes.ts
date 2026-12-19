@@ -6,7 +6,7 @@ import getCreateTimeByBlockUid from "roamjs-components/queries/getCreateTimeByBl
 
 import { reduceFeedItems } from "./reduce-messages";
 import { startingOrder } from "./starting-order";
-import { FeedAttachment, FeedItem, itemToNode } from "ptn-helpers";
+import { FeedAttachment, FeedItem, itemToNode } from "./feed";
 import { InputType, PTNSettings } from "./types";
 import { InputTextNode } from "roamjs-components/types";
 import { cleanAttachment } from "./clean-attachment";
