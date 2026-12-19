@@ -1,11 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom";
-import getCurrentUserEmail from "roamjs-components/queries/getCurrentUserEmail";
 import { render as renderToast } from "roamjs-components/components/Toast";
 import getCurrentUserUid from "roamjs-components/queries/getCurrentUserUid";
 import { render as renderOnboardingAlert } from "./components/onboarding-alert";
-import { render as renderVerifyCodeDialog } from "./components/verify-code-dialog";
-import { ERROR_MESSAGES, requestCode, verifyCode } from "./onboarding";
+import { openDashboard, render as renderConnectDialog } from "./components/connect-dialog";
+import { pollForKey, startConnect } from "./connect";
 import { useDebouncedState } from "./use-debounced-state";
 import {
   HASHTAG_KEY,
@@ -16,11 +15,7 @@ import {
   BRING_YOUR_OWN_PTN_KEY,
   DEFAULT_SETTINGS,
   ROOT_ID,
-  PTN_KEY_HEADER,
-  SERVER_URL,
-  SIGN_IN_TOKEN_REFRESH_MS,
-  SHARED_HEADERS,
-  SHARED_FETCH_PARAMS,
+  DASHBOARD_URL,
 } from "./constants";
 import { fetchNotes } from "./fetch-notes";
 import { PTNSettings, RoamExtentionAPI, SingletonProps } from "./types";
@@ -28,31 +23,6 @@ import { Intent } from "@blueprintjs/core";
 
 const scriptData = document.getElementById(SCRIPT_ID)?.dataset;
 const ptnKeyFromScript = scriptData?.ptn_key || scriptData?.roam_key;
-
-const updateExistingCustomer = async (ptnKey: string) =>
-  await fetch(`${SERVER_URL}/customers/update`, {
-    ...SHARED_FETCH_PARAMS,
-    headers: { ...SHARED_HEADERS, [PTN_KEY_HEADER]: ptnKey },
-  });
-
-const getSignInToken = async (ptnKey: string): Promise<string> => {
-  return fetch(`${SERVER_URL}/customers/sign_in_token.json`, {
-    ...SHARED_FETCH_PARAMS,
-    headers: { ...SHARED_HEADERS, [PTN_KEY_HEADER]: ptnKey },
-    body: JSON.stringify({
-      ptnKeyJSON: JSON.stringify(ptnKey),
-    }),
-  })
-    .then((res) => {
-      if (res.status === 203) {
-        return undefined;
-      } else {
-        return res.json();
-      }
-    })
-    .then((res) => (res ? res.token : undefined))
-    .catch((e) => console.log(`ptn error ${e}`));
-};
 
 const cleanHashtag = (hashtag: string): string =>
   hashtag.indexOf("#") === 0 ? hashtag.substring(1) : hashtag;
@@ -64,57 +34,27 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
 
   const [ptnKey, setPtnKeyDebounced, setPtnKey] = useDebouncedState<string | undefined>(undefined, 500);
   const [existingPtnKey, setExistingPtnKey] = React.useState<string>();
-  const [signInToken, setSignInToken] = React.useState<string>();
-  const [clerkIdFromRoam, setClerkIdFromRoam] = React.useState<string>();
   const [liveSettings, setLiveSettings] = React.useState<PTNSettings>({
     ...DEFAULT_SETTINGS,
     ...existingSettings,
   } as PTNSettings);
 
-  const setSignInTokenAsync = async (ptnKey: string) => {
-    const newSignInToken = await getSignInToken(ptnKey);
-    setSignInToken((signInToken) => newSignInToken || signInToken);
-  };
-
   React.useEffect(() => {
     if (existingPtnKeyFromSettings) {
       setExistingPtnKey(existingPtnKeyFromSettings);
-    } else if (ptnKeyFromScript) {
+      return;
+    }
+    if (ptnKeyFromScript) {
       setExistingPtnKey(ptnKeyFromScript);
-      updateExistingCustomer(ptnKeyFromScript);
-    } else {
-      const connectWithEmail = async (email: string, roamId: string) => {
-        const requested = await requestCode(email, roamId);
-        if (!requested.ok) {
-          renderToast({
-            id: "PTN_CODE_REQUEST_FAILED",
-            content: `${ERROR_MESSAGES[requested.reason]} you can also add your ptn key in roam's phonetonote extension settings.`,
-            intent: Intent.DANGER,
-          });
-          return;
-        }
+      return;
+    }
 
-        renderVerifyCodeDialog({
-          email,
-          onVerify: (code) => verifyCode(email, code, roamId),
-          onResend: () => requestCode(email, roamId),
-          onVerified: ({ ptnKey: newPtnKey, clerkId: newClerkId }) => {
-            setClerkIdFromRoam(newClerkId);
-            setExistingPtnKey(newPtnKey);
-            renderToast({
-              id: "PTN_KEY_CONNECTED",
-              content:
-                "🙌 phonetonote is connected. click the ptn dash link in the left sidebar to get started",
-              intent: Intent.SUCCESS,
-            });
-          },
-        });
-      };
+    // Aborted on unload, so a pending connect stops polling.
+    const unloaded = new AbortController();
 
+    const showOnboarding = () =>
       renderOnboardingAlert({
-        onConfirm: () => {
-          connectWithEmail(getCurrentUserEmail(), getCurrentUserUid());
-        },
+        onConfirm: connect,
         onCancel: () => {
           renderToast({
             id: BRING_YOUR_OWN_PTN_KEY,
@@ -124,7 +64,62 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
           setExistingPtnKey(BRING_YOUR_OWN_PTN_KEY);
         },
       });
-    }
+
+    const connect = async () => {
+      let request;
+      try {
+        request = await startConnect();
+      } catch (e) {
+        console.log("ptn error", e);
+        renderToast({
+          id: "PTN_CONNECT_FAILED",
+          content: "couldn't reach phonetonote. please try again.",
+          intent: Intent.DANGER,
+        });
+        showOnboarding();
+        return;
+      }
+
+      const cancelled = new AbortController();
+      const stop = () => cancelled.abort();
+      unloaded.signal.addEventListener("abort", stop);
+      const closeDialog = renderConnectDialog({
+        userCode: request.userCode,
+        verificationUrl: request.verificationUrl,
+        onClose: stop,
+      });
+      openDashboard(request.verificationUrl);
+
+      const result = await pollForKey(request.deviceCode, {
+        interval: request.interval,
+        expiresIn: request.expiresIn,
+        signal: cancelled.signal,
+      });
+      unloaded.signal.removeEventListener("abort", stop);
+      closeDialog?.();
+      if (unloaded.signal.aborted) return;
+
+      if (result.status === "approved") {
+        setExistingPtnKey(result.ptnKey);
+        renderToast({
+          id: "PTN_KEY_CONNECTED",
+          content: "🙌 phonetonote is connected. click the ptn dash link in the left sidebar to get started",
+          intent: Intent.SUCCESS,
+        });
+      } else {
+        if (result.status === "expired") {
+          renderToast({
+            id: "PTN_CONNECT_EXPIRED",
+            content: "that code expired. please connect again.",
+            intent: Intent.WARNING,
+          });
+        }
+        showOnboarding();
+      }
+    };
+
+    showOnboarding();
+    return () => unloaded.abort();
   }, [existingPtnKeyFromSettings]);
 
   React.useEffect(() => {
@@ -274,47 +269,12 @@ const Singleton = ({ extensionAPI }: SingletonProps) => {
     }
   }, [liveSettings, ptnKey]);
 
-  // The dashboard link's sign-in token expires after 15 minutes, so keep it fresh while the tab
-  // is visible, and refresh as soon as a tab comes back (after sleep or hours in the background).
-  React.useEffect(() => {
-    if (!ptnKey || ptnKey === BRING_YOUR_OWN_PTN_KEY) {
-      return;
-    }
-
-    let fetchedAt = 0;
-    const refresh = () => {
-      fetchedAt = Date.now();
-      setSignInTokenAsync(ptnKey);
-    };
-    const refreshIfStale = () => {
-      const isStale = Date.now() - fetchedAt >= SIGN_IN_TOKEN_REFRESH_MS;
-      if (document.visibilityState === "visible" && isStale) {
-        refresh();
-      }
-    };
-
-    refresh();
-    const intervalId = window.setInterval(refreshIfStale, SIGN_IN_TOKEN_REFRESH_MS);
-    document.addEventListener("visibilitychange", refreshIfStale);
-
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", refreshIfStale);
-    };
-  }, [ptnKey]);
-
-  const clerkIdFromRoamString = clerkIdFromRoam || "null";
-  const welcomeUrl = `welcome?token=${signInToken}&clerkIdFromRoam=${clerkIdFromRoamString}`;
-  const urlFragment = ptnKey === BRING_YOUR_OWN_PTN_KEY ? "" : welcomeUrl;
-  const ptnDashLink = `https://dashboard.phonetonote.com/${urlFragment}`;
-
   const noSettings = !Object.keys(liveSettings).includes("showDashLink");
   const dashLinkEnabled = liveSettings?.showDashLink;
-  const ptnLinkIsAvailable = signInToken || ptnKey === BRING_YOUR_OWN_PTN_KEY;
 
-  return ptnLinkIsAvailable ? (
+  return ptnKey ? (
     noSettings || dashLinkEnabled ? (
-      <a href={ptnDashLink} className="log-button" target={"_blank"} rel="noreferrer">
+      <a href={DASHBOARD_URL} className="log-button" target={"_blank"} rel="noreferrer">
         <span className="bp3-icon bp3-icon-mobile-phone icon"></span>
         ptn dash ↗
       </a>

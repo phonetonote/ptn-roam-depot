@@ -1,11 +1,7 @@
 import { InputType, PTNDefaultSettings, PTNSettings } from "./types";
 
-// Set at build time by esbuild.config.mjs.
-declare const PTN_SERVER_URL: string;
-export const SERVER_URL = PTN_SERVER_URL;
-export const PTN_KEY_HEADER = "x-ptn-key";
-// The server issues dashboard sign-in tokens that expire after 15 minutes.
-export const SIGN_IN_TOKEN_REFRESH_MS = 10 * 60 * 1000;
+export { SERVER_URL, PTN_KEY_HEADER, SHARED_HEADERS } from "./api";
+export const DASHBOARD_URL = "https://dashboard.phonetonote.com";
 export const MEDIA_URL = "https://ptn-telegram-attachments.ptn.computer/";
 export const PARENT_BLOCK_KEY = "parentBlockTitle";
 export const PARENT_BLOCK_TITLE = "parent block title";
@@ -49,19 +45,10 @@ export const SETTINGS_CONFIG = {
 };
 
 export const ROOT_ID = "ptn-roam-depot-root";
-export const SHARED_HEADERS = { "Content-Type": "application/json" };
 export const DEFAULT_SETTINGS: Pick<PTNSettings, PTNDefaultSettings> = {
   [HASHTAG_KEY]: "",
   [PARENT_BLOCK_KEY]: "mobile notes",
   ["showDashLink"]: true,
-};
-
-export const SHARED_FETCH_PARAMS: {
-  method: string;
-  mode: RequestMode;
-} = {
-  method: "POST",
-  mode: "cors",
 };
 
 export const MD_IMAGE_REGEX = /!\[\]\((.*)\)/g;

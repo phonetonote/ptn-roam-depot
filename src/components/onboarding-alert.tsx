@@ -8,7 +8,7 @@ const OnboardingAlert = ({ onConfirm, onCancel, onClose }: any) => {
       <Alert
         cancelButtonText="bring existing ptn key"
         isOpen={true}
-        confirmButtonText="connect with my email"
+        confirmButtonText="connect with the dashboard"
         icon="issue-new"
         intent="primary"
         onCancel={onCancel}
@@ -16,10 +16,9 @@ const OnboardingAlert = ({ onConfirm, onCancel, onClose }: any) => {
         onClose={onClose}
       >
         <h3 className="bp4-heading">welcome to phonetonote</h3>
-        <p className="bp4-ui-text">to use phonetonote, you need a ptn key.</p>
         <p className="bp4-ui-text">
-          we'll email you a code to connect your account. this works for new and existing
-          phonetonote accounts.
+          connect roam to your phonetonote account on the dashboard. new to phonetonote? you can
+          sign up there.
         </p>
       </Alert>
     </>
